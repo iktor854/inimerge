@@ -1,0 +1,10 @@
+[project]
+name = "inimerge"
+version = "0.1.0"
+description = "Merge layered INI configuration files with later-file override precedence."
+requires-python = ">=3.9"
+authors = [{ name = "iktor854" }]
+license = { text = "MIT" }
+
+[project.scripts]
+inimerge = "inimerge:main"
