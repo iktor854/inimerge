@@ -1,8 +1,10 @@
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from inimerge import ParseError, load_files, merge_documents, parse_ini
+from inimerge import ParseError, load_files, merge_documents, parse_ini, run
 
 
 class ParseTests(unittest.TestCase):
@@ -75,6 +77,48 @@ class FileTests(unittest.TestCase):
             self.assertEqual(len(docs), 1)
             with self.assertRaises(FileNotFoundError):
                 load_files([Path(tmp) / 'missing.ini'])
+
+
+class CliTests(unittest.TestCase):
+    def test_writes_merged_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / 'base.ini'
+            local = Path(tmp) / 'local.ini'
+            out = Path(tmp) / 'nested' / 'merged.ini'
+            base.write_text('[db]\nhost = old\n', encoding='utf-8')
+            local.write_text('[db]\nhost = new\n', encoding='utf-8')
+            code = run([str(base), str(local), '--out', str(out)])
+            self.assertEqual(code, 0)
+            self.assertEqual(out.read_text(encoding='utf-8'), '[db]\nhost = new\n')
+
+    def test_stdout_is_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / 'base.ini'
+            base.write_text('[db]\nhost = old\n', encoding='utf-8')
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                code = run([str(base)])
+            self.assertEqual(code, 0)
+            self.assertEqual(stream.getvalue(), '[db]\nhost = old\n')
+
+    def test_missing_input_reports_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = Path(tmp) / 'missing.ini'
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = run([str(missing)])
+            self.assertEqual(code, 2)
+            self.assertIn('missing input', err.getvalue())
+
+    def test_missing_ok_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / 'base.ini'
+            base.write_text('[db]\nhost = old\n', encoding='utf-8')
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                code = run([str(base), str(Path(tmp) / 'missing.ini'), '--missing-ok'])
+            self.assertEqual(code, 0)
+            self.assertEqual(stream.getvalue(), '[db]\nhost = old\n')
 
 
 if __name__ == '__main__':
